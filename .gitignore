@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Generated experiment outputs
+ifogsim_results.csv
+phase2_cv_summary.csv
+phase4_5_ifogsim_summary.csv
+
+# Java / Eclipse
+*.class
+bin/
+target/
+build/
+.settings/
+.project
+.classpath
+.metadata/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
