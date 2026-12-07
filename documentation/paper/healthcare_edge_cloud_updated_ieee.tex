@@ -1,0 +1,297 @@
+\documentclass[conference]{IEEEtran}
+
+% Reproduction of the supplied IEEE two-column conference layout.
+% Compile with pdfLaTeX (Overleaf: select pdfLaTeX).
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{balance}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{microtype}
+
+\title{Workload Routing for Healthcare Edge--Cloud Systems: A Four-Node Comparative Simulation}
+
+\author{
+\IEEEauthorblockN{Md Aarish Aleem \and Chandra Prakash}
+\IEEEauthorblockA{
+School of Computer Science and Engineering\\
+Vellore Institute of Technology\\
+Vellore, Tamil Nadu, India\\
+Register No.: 25MCA0144 \qquad Register No.: 25MCA0133\\
+md.aarishaleem2025@vitstudent.ac.in \qquad
+chandra.prakash2025@vitstudent.ac.in
+}
+\and
+\IEEEauthorblockN{Under the Supervision of}
+\IEEEauthorblockA{
+Dr. Sathiyamoorthy E, Professor Grade 2\\
+School of Computer Science, Engineering and Information Systems\\
+Vellore Institute of Technology, Vellore, India
+}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Healthcare Internet-of-Things (IoT) applications generate workloads with different processing and latency requirements. Selecting an execution location is therefore an important resource-management decision in edge--cloud systems. This paper reports a comparative experiment involving four routing policies: Cloud-Only, Edge-Only, Static Threshold, and an AI-inspired heuristic. The evaluated configuration contains four heterogeneous edge nodes and one cloud node. Each policy was evaluated over 25 random seeds, producing 100 policy--seed runs. The generated workload contained an average of 3,227.28 tasks per run. Results show that Cloud-Only and Static Threshold achieved the lowest mean 95th-percentile latency (93.87 ms), while Edge-Only produced the highest value (193.60 ms). The AI heuristic achieved a mean 95th-percentile latency of 130.56 ms and the lowest mean edge-energy estimate (1,371.16 W\,s) among the policies that executed tasks at the edge; it routed all tasks to the edge and recorded zero cloud offloading. Mean execution time and throughput were nearly identical across policies, indicating that these measures do not distinguish the policies in the present implementation. The results are descriptive evidence from a manually driven workload simulation that initializes CloudSim and constructs FogDevice objects; they are not presented as results from a fully event-driven CloudSim execution or from deployment of the trained Python classifier. The paper discusses these implementation boundaries and the implications for a subsequent validated experiment.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Healthcare IoT, edge computing, cloud computing, task routing, workload scheduling, heuristic policy, latency, energy estimation, iFogSim, simulation.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Healthcare IoT systems can produce monitoring, alerting, laboratory, and imaging workloads with different computational demands and latency constraints. A cloud data centre offers comparatively large processing capacity, whereas edge nodes can reduce the network path for workloads that are processed locally. A routing policy must therefore decide where each task should execute while accounting for the capabilities and operating conditions of the available infrastructure.
+
+A simple policy can route every task to the cloud or keep every task at the edge. Such policies provide useful reference points but do not adapt their decisions to individual task or system conditions. A static threshold policy introduces a task-size rule, but a single threshold may not capture all interactions among workload size, network delay, and heterogeneous edge resources. A heuristic policy can encode additional conditions, although its behaviour must be evaluated rather than assumed to be superior.
+
+This study compares four policies using a four-edge-node and one-cloud configuration. The experiment uses 25 random seeds for each policy and records execution time, estimated cloud and edge energy, 95th-percentile latency, deadline-violation rate, cloud-offloading percentage, and throughput. The main purpose of the current experiment is to characterize the implemented policies under a common generated workload and identify which metrics reveal differences among them.
+
+The contribution of this paper is deliberately bounded:
+\begin{itemize}[leftmargin=*]
+    \item A comparative evaluation of four routing policies over 25 seeds per policy.
+    \item A heterogeneous topology consisting of four edge nodes and one cloud node.
+    \item Reporting of means, sample standard deviations, and 95\% confidence intervals for seven recorded metrics.
+    \item An explicit account of the difference between the Java heuristic and the separately trained Python machine-learning models.
+    \item A discussion of the limitations of the current simulation driver and the measurements it produces.
+\end{itemize}
+
+\section{Related Work}
+Task offloading in edge and fog computing has been studied using optimization, heuristic scheduling, machine learning, and reinforcement learning. Healthcare-oriented systems add application-specific concerns because some workloads may be more latency-sensitive than others. Prior studies have considered resource management and offloading in mobile edge computing, healthcare IoT, and edge-enabled sensor networks \cite{rasouli,aazam,yadav,sharif,neha,su,bhasker}.
+
+The supplied draft framed the research gap as a \textquotedblleft Dynamic Adaptation Deficiency\textquotedblright{} and argued that some existing methods do not condition every task decision on live system state. That broad literature claim requires a systematic and independently verified review of each cited method's inference-time inputs and deployment behaviour. The current experiment does not itself establish that all surveyed approaches lack runtime adaptation. Accordingly, this revised paper treats runtime adaptation as a motivation for comparing routing policies, not as a proven universal deficiency in the literature.
+
+Recent work also considers optimization-based healthcare offloading, digital-twin-assisted resource management, edge--fog--cloud architectures, and learning-based decision systems \cite{khan,jadoon,firouzi,saranya,sindhuja}. A direct quantitative comparison with these systems is outside the scope of the present experiment because their implementations and workloads have not been reproduced under the same conditions.
+
+\section{System Model and Problem Formulation}
+The evaluated system contains a cloud node and four heterogeneous edge nodes. A task is assigned to one of the available execution tiers by a routing policy. Let $\mathcal{E}=\{e_1,e_2,e_3,e_4\}$ denote the edge nodes and let $c$ denote the cloud node. For an arriving task $\tau_i$, a policy selects a destination:
+\begin{equation}
+    \pi(\tau_i,\mathbf{s}_i)\rightarrow
+    \{e_1,e_2,e_3,e_4,c\},
+    \label{eq:routing}
+\end{equation}
+where $\mathbf{s}_i$ represents the task and system information made available to the policy. The policies do not necessarily use the same information or decision logic.
+
+The objective of a general routing system may include latency, energy, and deadline satisfaction. In this experiment these are recorded as separate outcomes rather than combined into a single optimized objective. The reported measurements are:
+\begin{align}
+    T_{\mathrm{run}} &: \text{execution or simulated makespan (s)},\\
+    E_c,\ E_e &: \text{cloud and edge energy estimates (W\,s)},\\
+    L_{95} &: \text{95th-percentile task latency (ms)},\\
+    R_d &: \text{deadline-violation rate},\\
+    P_c &: \text{percentage of tasks routed to cloud},\\
+    X &: \text{throughput (tasks/s)}.
+\end{align}
+
+\section{Methodology}
+\subsection{Heterogeneous Infrastructure}
+The topology uses four edge nodes with different processing, memory, and power configurations, together with a cloud node. The configuration values used by the Java implementation are summarized in Table~\ref{tab:topology}.
+
+\begin{table}[t]
+\caption{Configured Infrastructure}
+\label{tab:topology}
+\centering
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+Node & MIPS & RAM (MB) & Idle (W) & Peak (W)\\
+\midrule
+Edge 0 & 250 & 1,024 & 10 & 16\\
+Edge 1 & 150 & 512 & 8 & 13\\
+Edge 2 & 350 & 2,048 & 12 & 20\\
+Edge 3 & 200 & 1,024 & 9 & 15\\
+Cloud & 1,000 & 4,096 & 83.4 & 100\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The configured edge-to-cloud network delays are heterogeneous across edge nodes: 50 ms, 60 ms, 40 ms, and 45 ms, respectively. These are configuration inputs to the workload calculations; they should not be interpreted as measurements from a physical network.
+
+\subsection{Workload Generation and Repeated Runs}
+The Java task generator creates a workload using a random seed. Four policies are evaluated for each seed, with seeds 1 through 25. This yields 25 runs per policy and 100 policy--seed records in the result file. The same seed values are used across policies to support paired comparisons where the generated task streams are identical.
+
+Although the driver was configured with a target of approximately 2,000 tasks per simulated day, the observed result file contains an average of 3,227.28 tasks per run. This observed value is reported rather than the configured target. The generated task count should be reconciled with the intended workload specification before the next experimental release.
+
+\subsection{Routing Policies}
+Four policies are compared:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Cloud-Only:} routes every task to the cloud.
+    \item \textbf{Edge-Only:} routes every task to an edge node.
+    \item \textbf{Static Threshold:} applies the implemented fixed task-size threshold to decide whether a task is sent to the cloud or processed at the edge.
+    \item \textbf{AI Heuristic:} applies the hand-written Java heuristic supplied in the simulation. It is an AI-inspired rule-based approximation and does not load or execute the trained Python Decision Tree model.
+\end{enumerate}
+
+The distinction in the fourth policy is important. The Python classification experiments and the Java routing heuristic are separate components in the current workflow. The reported simulation results therefore evaluate the Java heuristic, not an integrated deployment of the trained Decision Tree.
+
+\subsection{Simulation Driver and Measurement Scope}
+The Java driver initializes CloudSim and constructs FogDevice objects for the configured topology. However, the task-arrival, queue, timing, routing, and energy calculations in the current driver are manually performed by the Java program. The driver does not invoke \texttt{CloudSim.startSimulation()} for the workload experiment. Consequently, the results are described as outputs of a manually driven workload simulation using an iFogSim/CloudSim-based topology setup, not as a fully event-driven iFogSim execution.
+
+Energy values are estimates produced by the implementation's power and service-time calculations. They are not measurements from physical devices. The latency and queueing values are likewise outputs of the implemented model and its assumptions. These boundaries must be considered when interpreting the numerical results.
+
+\subsection{Statistical Analysis}
+For each policy and metric, the arithmetic mean and sample standard deviation are calculated over the 25 seeds. A two-sided 95\% Student-$t$ confidence interval for a policy mean is:
+\begin{equation}
+    \bar{x}\ \pm\ t_{0.975,n-1}\frac{s}{\sqrt{n}},
+    \qquad n=25,
+    \label{eq:ci}
+\end{equation}
+where $\bar{x}$ is the sample mean and $s$ is the sample standard deviation. The confidence intervals describe variation across the 25 seeded runs under the current implementation. They do not account for model-form uncertainty or uncertainty in the simulation assumptions.
+
+The analysis script also performs paired $t$-tests on execution time. Those tests are not treated as evidence of a practically meaningful speed advantage because the absolute differences among policy means are extremely small. The current statistical script does not provide paired inferential tests for every other metric; therefore, differences in latency and energy are reported descriptively in this paper.
+
+\section{Experimental Results}
+\subsection{Overview}
+The result file contains 100 rows: four policies, each evaluated over 25 seeds. The observed mean task count is 3,227.28 per run. The policy-level mean, standard deviation, and 95\% confidence interval for each metric are summarized in Table~\ref{tab:mainresults}. Energy is reported in watt-seconds (W\,s), numerically equivalent to joules.
+
+\begin{table*}[t]
+\caption{Policy Performance Across 25 Seeds (Mean $\pm$ SD; 95\% Confidence Interval)}
+\label{tab:mainresults}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Policy & Execution time (s) & Cloud energy (W\,s) & Edge energy (W\,s) & $L_{95}$ (ms) & Deadline violation & Cloud offload (\%) & Throughput (tasks/s)\\
+\midrule
+Cloud-Only &
+$86247.07\pm194.29$ &
+$2399.36\pm82.96$ &
+$0.00\pm0.00$ &
+$93.87\pm2.47$ &
+$0.000000$ &
+$100.00\pm0.00$ &
+$0.037432\pm0.000659$\\
+Edge-Only &
+$86247.08\pm194.29$ &
+$0.00\pm0.00$ &
+$1701.74\pm60.03$ &
+$193.60\pm10.09$ &
+$0.000024$ &
+$0.00\pm0.00$ &
+$0.037432\pm0.000659$\\
+Static Threshold &
+$86247.07\pm194.29$ &
+$1861.11\pm81.35$ &
+$380.85\pm7.55$ &
+$93.87\pm2.47$ &
+$0.000000$ &
+$33.35\pm0.81$ &
+$0.037432\pm0.000659$\\
+AI Heuristic &
+$86247.08\pm194.29$ &
+$0.00\pm0.00$ &
+$1371.16\pm47.39$ &
+$130.56\pm7.27$ &
+$0.000000$ &
+$0.00\pm0.00$ &
+$0.037432\pm0.000659$\\
+\bottomrule
+\end{tabular}
+
+\vspace{2mm}
+\parbox{0.96\textwidth}{\footnotesize
+The corresponding 95\% confidence intervals are available in the accompanying analysis CSV. The table displays mean and sample SD for compactness. Deadline-violation values are proportions, not percentages.}
+\end{table*}
+
+\subsection{Latency}
+Cloud-Only and Static Threshold produced the lowest mean 95th-percentile latency, both at 93.87 ms. The AI Heuristic produced 130.56 ms, while Edge-Only produced 193.60 ms. Thus, the current results do not show the heuristic achieving the lowest latency. The Edge-Only result indicates that assigning every task to an edge node is not necessarily the lowest-latency choice under the modeled workload and network assumptions.
+
+\subsection{Energy Estimates and Offloading}
+Cloud-Only recorded a mean cloud-energy estimate of 2,399.36 W\,s and no edge energy. Edge-Only recorded 1,701.74 W\,s of edge energy and no cloud energy. Static Threshold distributed the reported energy between cloud (1,861.11 W\,s) and edge (380.85 W\,s). The AI Heuristic recorded 1,371.16 W\,s of edge energy, zero cloud energy, and zero cloud offloading.
+
+The zero cloud-offloading result for the AI Heuristic is a material behavioural observation. Under the current implementation and generated workloads, the heuristic behaves as an edge-only policy with respect to the recorded destination counts. It is therefore not justified to describe the present heuristic as demonstrating successful dynamic edge--cloud load balancing. The reason for the zero offloading should be examined in the routing logic and per-task logs before the policy is revised or re-evaluated.
+
+\subsection{Execution Time and Throughput}
+Mean execution time ranges only from 86,247.0651 s to 86,247.0835 s across the four policies. Mean throughput is 0.037432 tasks/s for every policy. The differences in execution-time means are extremely small relative to the approximately 86,247 s measured duration. These metrics therefore do not provide evidence of a practically meaningful performance advantage for any policy in the current implementation. The similar makespan and throughput values also suggest that the recorded duration is dominated by the common workload-arrival horizon rather than by policy-specific processing differences.
+
+\subsection{Deadline Violations}
+The mean deadline-violation rate is zero for Cloud-Only, Static Threshold, and the AI Heuristic. Edge-Only has a mean rate of 0.000024. These values are close to zero under the current model. They should not be interpreted as proof of clinical deadline safety because the workload and latency assumptions are synthetic and have not been validated against live hospital traces or clinical service-level requirements.
+
+\section{Discussion}
+The experiment produces a differentiated latency and energy profile, but it does not establish that the AI Heuristic is the best overall policy. Cloud-Only and Static Threshold have lower reported $L_{95}$ than the heuristic. The heuristic has the lowest edge-energy estimate among policies with edge execution, but it also sends no tasks to the cloud. A policy that never offloads cannot be used as evidence of adaptive selection between edge and cloud.
+
+The identical throughput values and near-identical execution-time means are important diagnostic findings. They suggest that these two metrics, as currently calculated, are not sensitive to the routing policy. Future experiments should separate workload arrival duration from actual processing makespan and validate throughput against completed task counts and simulated time.
+
+The paired execution-time tests produced small numerical differences and statistically significant p-values for some comparisons. Statistical significance alone does not establish practical importance. Given the tiny absolute differences, the paper does not claim that the heuristic is faster. A more meaningful statistical comparison should focus on pre-specified outcomes such as latency and energy, use seed-matched paired differences, and report confidence intervals for those differences.
+
+\section{Threats to Validity and Limitations}
+The following limitations delimit the conclusions that can be drawn:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Manual workload simulation:} CloudSim is initialized and FogDevice objects are constructed, but the workload loop is manually calculated and does not run through the native CloudSim event engine.
+    \item \textbf{Heuristic rather than trained model:} the Java AI Heuristic does not load the trained Python Decision Tree. The simulation cannot be presented as an evaluation of the trained classifier.
+    \item \textbf{Zero cloud offloading:} the heuristic routes no tasks to the cloud in the current output. Its intended adaptive behaviour has not been demonstrated.
+    \item \textbf{Task-count mismatch:} the target was approximately 2,000 tasks per day, whereas the result file records an average of 3,227.28 tasks per run.
+    \item \textbf{Synthetic workload:} no live hospital IoT traces or physical gateway measurements were used.
+    \item \textbf{Model-based energy and latency:} energy and latency are calculated from implementation assumptions, not measured on deployed hardware.
+    \item \textbf{Limited inferential testing:} the current analysis performs paired tests for execution time only. Other metric differences are descriptive in this version.
+    \item \textbf{Potential model-form limitations:} queueing, network, and service-time assumptions may not capture all interactions in a real multi-node healthcare deployment.
+\end{itemize}
+
+\section{Conclusion and Future Work}
+This paper presented a four-policy comparison for a healthcare-oriented edge--cloud workload using four heterogeneous edge nodes and one cloud node. Each policy was evaluated over 25 seeds, resulting in 100 policy--seed runs. The observed workload contained an average of 3,227.28 tasks per run.
+
+Cloud-Only and Static Threshold achieved the lowest mean 95th-percentile latency (93.87 ms), while Edge-Only had the highest (193.60 ms). The AI Heuristic recorded 130.56 ms and the lowest edge-energy estimate among the policies with edge execution, but it routed zero tasks to the cloud. Execution time and throughput were almost identical across all policies. These results characterize the current implementation but do not demonstrate that the heuristic is a superior adaptive edge--cloud scheduler.
+
+The next stage should first audit the heuristic's destination logic and explain why it produces zero cloud offloading. The workload-count discrepancy should also be resolved. The simulation should then be migrated to a verified event-driven CloudSim/iFogSim execution, or consistently described as a custom workload simulation. Finally, the trained Python model should be exported and genuinely integrated into the Java routing pipeline before any claims are made about evaluating a trained Decision Tree. Subsequent experiments should use matched workloads, validate energy and latency calculations, and perform paired statistical analysis on the primary outcomes.
+
+\section*{Acknowledgment}
+The authors thank Dr. Sathiyamoorthy E, Professor Grade 2, School of Computer Science, Engineering and Information Systems, Vellore Institute of Technology, for guidance on the research framing and evaluation process.
+
+\balance
+\begin{thebibliography}{00}
+\bibitem{rasouli}
+N. Rasouli, C. Klein, and E. Elmroth, \textquotedblleft Resource management for mission-critical applications in edge computing: A systematic review,\textquotedblright{} \emph{ACM Computing Surveys}, vol. 58, no. 3, Art. no. 72, 2025, doi: 10.1145/3712296.
+
+\bibitem{aazam}
+M. Aazam, S. Zeadally, and E. F. Flushing, \textquotedblleft Task offloading in edge computing for machine learning-based smart healthcare,\textquotedblright{} \emph{Computer Networks}, vol. 191, Art. no. 108019, 2021, doi: 10.1016/j.comnet.2021.108019.
+
+\bibitem{yadav}
+R. Yadav \emph{et al.}, \textquotedblleft Smart healthcare: RL-based task offloading scheme for edge-enable sensor networks,\textquotedblright{} \emph{IEEE Sensors Journal}, vol. 21, no. 22, pp. 24910--24918, 2021, doi: 10.1109/JSEN.2021.3096245.
+
+\bibitem{sharif}
+Z. Sharif \emph{et al.}, \textquotedblleft Priority-based task scheduling and resource allocation in edge computing for health monitoring system,\textquotedblright{} \emph{Journal of King Saud University--Computer and Information Sciences}, vol. 35, no. 2, pp. 544--559, 2023, doi: 10.1016/j.jksuci.2023.01.001.
+
+\bibitem{neha}
+B. Neha, S. K. Panda, P. K. Sahu, and D. Taniar, \textquotedblleft Energy and latency-balanced osmotic-offloading algorithm for healthcare systems,\textquotedblright{} \emph{Internet of Things}, vol. 26, Art. no. 101176, 2024, doi: 10.1016/j.iot.2024.101176.
+
+\bibitem{su}
+X. Su, X. Fang, Z. Cheng, Z. Gong, and C. Choi, \textquotedblleft Deep reinforcement learning based latency-energy minimization in smart healthcare network,\textquotedblright{} \emph{Digital Communications and Networks}, vol. 11, no. 3, pp. 795--805, 2025, doi: 10.1016/j.dcan.2024.06.008.
+
+\bibitem{bhasker}
+B. Bhasker, S. Kaliraj, C. Gobinath, and V. Sivakumar, \textquotedblleft Optimizing energy task offloading technique using IoMT cloud in healthcare applications,\textquotedblright{} \emph{Journal of Cloud Computing}, vol. 14, no. 1, Art. no. 9, 2025, doi: 10.1186/s13677-025-00733-0.
+
+\bibitem{khan}
+S. Khan, S. Liu, L. Pan, and G. Mei, \textquotedblleft Optimization-based hybrid offloading framework for IoMT in edge-cloud healthcare systems,\textquotedblright{} \emph{Future Generation Computer Systems}, vol. 176, Art. no. 108163, 2026, doi: 10.1016/j.future.2025.108163.
+
+\bibitem{jadoon}
+A. Jadoon, H. R. Chi, D. Corujo, F. J. Ferr\~ao, and R. L. Aguiar, \textquotedblleft Energy- and cost-efficient healthcare task offloading via network edge digital twin,\textquotedblright{} \emph{Sensors}, vol. 26, no. 15, Art. no. 4768, 2026, doi: 10.3390/s26154768.
+
+\bibitem{firouzi}
+F. Firouzi, B. Farahani, E. Panahi, and M. Barzegari, \textquotedblleft Task offloading for edge-fog-cloud interplay in the healthcare Internet of Things (IoT),\textquotedblright{} in \emph{Proc. 2021 IEEE Int. Conf. on Omni-Layer Intelligent Systems (COINS)}, 2021, doi: 10.1109/COINS51742.2021.9524098.
+
+\bibitem{saranya}
+S. S. Saranya \emph{et al.}, \textquotedblleft Enhanced decision-making in healthcare cloud-edge networks using deep reinforcement and lion optimization algorithm,\textquotedblright{} \emph{Biomedical Signal Processing and Control}, vol. 92, Art. no. 105963, 2024, doi: 10.1016/j.bspc.2024.105963.
+
+\bibitem{sindhuja}
+K. Sindhuja \emph{et al.}, \textquotedblleft Lightweight deep learning for real-time health monitoring on edge devices,\textquotedblright{} in \emph{Proc. ICRDICCT}, pp. 243--249, 2025.
+
+\bibitem{ifogsim}
+H. Gupta, A. V. Dastjerdi, S. K. Ghosh, and R. Buyya, \textquotedblleft iFogSim: A toolkit for modeling and simulation of resource management in IoT, edge and fog computing environments,\textquotedblright{} \emph{Software: Practice and Experience}, vol. 47, no. 9, pp. 1275--1296, 2017.
+
+\bibitem{sklearn}
+F. Pedregosa \emph{et al.}, \textquotedblleft Scikit-learn: Machine learning in Python,\textquotedblright{} \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+
+\bibitem{mach}
+P. Mach and Z. Becvar, \textquotedblleft Mobile edge computing: A survey on architecture and computation offloading,\textquotedblright{} \emph{IEEE Communications Surveys \& Tutorials}, vol. 19, no. 3, pp. 1628--1656, 2017.
+
+\bibitem{shi}
+W. Shi, J. Cao, Q. Zhang, Y. Li, and L. Xu, \textquotedblleft Edge computing: Vision and challenges,\textquotedblright{} \emph{IEEE Internet of Things Journal}, vol. 3, no. 5, pp. 637--646, 2016.
+\end{thebibliography}
+
+\end{document}
