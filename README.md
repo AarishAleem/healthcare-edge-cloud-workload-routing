@@ -2,7 +2,7 @@
 
 A four-node comparative simulation of healthcare workload-routing policies.
 
-This repository contains a Java simulation driver, Python synthetic-data and ML experiments, analysis scripts, experimental summaries, and the revised IEEE-style research paper.
+This repository contains the Java simulation source, Python synthetic-data and ML experiment scripts, analysis tools, experiment summaries, methodology and demonstration notes, plus the revised IEEE-style paper source.
 
 ## Compared routing policies
 
@@ -11,16 +11,19 @@ This repository contains a Java simulation driver, Python synthetic-data and ML 
 3. **Static Threshold** — applies a fixed task-size threshold for cloud offloading.
 4. **AI Decision Tree (heuristic)** — a manually implemented Java heuristic for choosing an edge destination.
 
-The Java experiment contains 25 seeds per policy (100 policy/seed result rows). The separate Python experiment evaluates Decision Tree, Random Forest, and Logistic Regression on a synthetic dataset.
+The Java experiment results contain 25 seeds per policy (100 policy/seed rows). The separate Python experiment evaluates Decision Tree, Random Forest, and Logistic Regression on a synthetic dataset.
 
 ## Repository structure
 
 - `java-simulation/` — Java simulation source and setup instructions.
 - `python-ml/` — synthetic-data generation, baseline model evaluation, and result analysis.
-- `datasets/` — synthetic dataset and Python cross-validation summary.
-- `results/` — raw Java simulation output and per-policy statistical summary.
+- `datasets/phase2_cv_summary.csv` — cross-validation summary from the separate Python ML experiment.
+- `results/ifogsim_results.csv` — raw four-policy Java simulation output.
+- `results/phase4_5_ifogsim_summary.csv` — per-policy statistical summary.
 - `docs/` — methodology and demonstration notes.
-- `documentation/paper/` — IEEE-style paper source and PDF.
+- `documentation/paper/healthcare_edge_cloud_updated_ieee.tex` — revised IEEE-style paper source.
+
+**Large assets not committed in this GitHub repository:** the 8,000-row `datasets/synthetic_dataset.csv` and compiled `healthcare_edge_cloud_updated_ieee.pdf` are included in the complete project ZIP shared with the project owner. They are not currently stored in this repository.
 
 ## Topology
 
@@ -38,17 +41,31 @@ The Java experiment contains 25 seeds per policy (100 policy/seed result rows). 
 - Python 3.9+.
 - Python packages: NumPy, pandas, SciPy, scikit-learn.
 
-Install Python packages with `python -m pip install -r requirements.txt`.
+Install Python packages with:
+
+```bash
+python -m pip install -r requirements.txt
+```
 
 ## Run Python experiments
 
+Generate the synthetic dataset (the default output path is the current working directory):
+
 ```bash
 python python-ml/generate_dataset.py
-python python-ml/train_baselines.py datasets/synthetic_dataset.csv
-python python-ml/analyze_ifogsim_results.py results/ifogsim_results.csv
 ```
 
-The generator and analysis scripts write output files to the current working directory by default. Keep generated files separate from the tracked reference results.
+Train/evaluate the baseline models (requires the synthetic dataset file):
+
+```bash
+python python-ml/train_baselines.py path/to/synthetic_dataset.csv
+```
+
+Analyze the Java simulation output:
+
+```bash
+python python-ml/analyze_ifogsim_results.py results/ifogsim_results.csv
+```
 
 ## Run the Java simulation
 
@@ -65,9 +82,9 @@ See `java-simulation/README.md`. Configure the external iFogSim2/CloudSim depend
 
 ## Included results
 
-- `results/ifogsim_results.csv`: 100 rows, 4 policies × 25 seeds.
-- `results/phase4_5_ifogsim_summary.csv`: means, standard deviations, and 95% confidence intervals.
-- `datasets/phase2_cv_summary.csv`: results from the separate Python baseline experiment.
+- 100 raw policy/seed rows, with four policies and 25 seeds per policy.
+- Per-policy means, standard deviations, and 95% confidence intervals.
+- Python baseline cross-validation summary.
 
 ## Authors
 
